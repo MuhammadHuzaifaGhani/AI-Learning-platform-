@@ -9,6 +9,7 @@ Purpose:
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile, HTTPException, Query, status
@@ -145,9 +146,17 @@ async def list_courses(
         if grade is None:
             return PaginatedResponse(items=[], total=0, page=page, page_size=page_size, pages=0)
 
+    # Served from memory for a short time: same viewer scope + filters + page.
+    cache_key = (str(instructor_id) if instructor_id else "", status_filter or "", grade, page, page_size)
+    cached = course_service.course_list_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
     courses, total = await course_service.list_courses(
         db=db, params=params, instructor_id=instructor_id, status_filter=status_filter, grade=grade
     )
+    # Presigned thumbnail URLs are computed concurrently on one shared client.
+    thumbnails = await asyncio.gather(*[_course_thumbnail(c) for c in courses])
 
     items = [
         CourseResponse(
@@ -158,14 +167,16 @@ async def list_courses(
             description=c.description,
             status=c.status.value,
             grade=c.grade,
-            thumbnail_url=await _course_thumbnail(c),
-            module_count=len(c.modules) if hasattr(c, "modules") and c.modules else 0,
+            thumbnail_url=thumb,
+            module_count=int(getattr(c, "module_count", 0) or 0),
             created_at=c.created_at,
             updated_at=c.updated_at,
         )
-        for c in courses
+        for c, thumb in zip(courses, thumbnails)
     ]
-    return PaginatedResponse.create(items=items, total=total, params=params)
+    response = PaginatedResponse.create(items=items, total=total, params=params)
+    course_service.course_list_cache.set(cache_key, response)
+    return response
 
 
 @router.get(
@@ -197,10 +208,12 @@ async def list_course_cards(
         is_admin=bool(current_user and _is_admin(current_user)),
     )
     from types import SimpleNamespace
+    # Presigned thumbnail URLs are computed concurrently on one shared client.
+    thumbnails = await asyncio.gather(*[_course_thumbnail(SimpleNamespace(**c)) for c in cards])
     items = [CourseCardResponse(
         id=c['id'], slug=c['slug'], title=c['title'], description=c['description'], grade=c['grade'],
-        thumbnail_url=await _course_thumbnail(SimpleNamespace(**c)), lessons=c['lessons'],
-    ) for c in cards]
+        thumbnail_url=thumb, lessons=c['lessons'],
+    ) for c, thumb in zip(cards, thumbnails)]
     return PaginatedResponse.create(items=items, total=total, params=params)
 
 

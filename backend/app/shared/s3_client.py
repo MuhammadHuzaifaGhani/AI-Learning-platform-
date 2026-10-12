@@ -20,6 +20,7 @@ Industry Practice: Presigned URLs
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from contextlib import asynccontextmanager
 from typing import BinaryIO
@@ -31,6 +32,7 @@ from botocore.config import Config
 from app.config import get_settings
 from app.shared.exceptions import StorageError
 from app.shared.logging_config import get_logger
+from app.shared.ttl_cache import TTLCache
 
 logger = get_logger(__name__)
 
@@ -75,6 +77,39 @@ async def _get_s3_client():
 
     async with session.create_client(**config_kwargs, config=boto_config) as client:
         yield client
+
+
+# ---------------------------------------------------------------------------
+# Shared client for presigning.
+# Creating an aiobotocore client costs ~150-200 ms of CPU (it loads the service
+# model); course listings used to do that once PER COURSE. Presigning itself is
+# pure local computation, so one long-lived client serves every request.
+# ---------------------------------------------------------------------------
+_presign_client = None
+_presign_lock: asyncio.Lock | None = None
+_presign_cache = TTLCache(get_settings().PRESIGN_CACHE_TTL_SECONDS)
+
+
+async def _shared_presign_client():
+    global _presign_client, _presign_lock
+    if _presign_client is not None:
+        return _presign_client
+    if _presign_lock is None:
+        _presign_lock = asyncio.Lock()
+    async with _presign_lock:
+        if _presign_client is None:
+            settings = get_settings()
+            kwargs: dict = {
+                "service_name": "s3",
+                "aws_access_key_id": settings.S3_ACCESS_KEY_ID,
+                "aws_secret_access_key": settings.S3_SECRET_ACCESS_KEY,
+                "region_name": settings.S3_REGION,
+            }
+            if settings.S3_ENDPOINT_URL:
+                kwargs["endpoint_url"] = settings.S3_ENDPOINT_URL
+            # Entered once and kept open for the life of the process.
+            _presign_client = await aiobotocore.session.get_session().create_client(**kwargs).__aenter__()
+    return _presign_client
 
 
 async def upload_file(
@@ -141,13 +176,21 @@ async def generate_presigned_url(storage_key: str, expires_in: int = 3600) -> st
         - Works for private buckets (objects not publicly accessible)
     """
     settings = get_settings()
+    # Cache for well under the URL lifetime so a cached URL is always still valid.
+    cache_key = (storage_key, expires_in)
+    cacheable = expires_in > 2 * _presign_cache.ttl
+    cached = _presign_cache.get(cache_key) if cacheable else None
+    if cached:
+        return cached
     try:
-        async with _get_s3_client() as s3:
-            url = await s3.generate_presigned_url(
-                "get_object",
-                Params={"Bucket": settings.S3_BUCKET_NAME, "Key": storage_key},
-                ExpiresIn=expires_in,
-            )
+        s3 = await _shared_presign_client()
+        url = await s3.generate_presigned_url(
+            "get_object",
+            Params={"Bucket": settings.S3_BUCKET_NAME, "Key": storage_key},
+            ExpiresIn=expires_in,
+        )
+        if cacheable:
+            _presign_cache.set(cache_key, url)
         return url
     except ClientError as e:
         logger.error("presigned_url_failed", key=storage_key, error=str(e))

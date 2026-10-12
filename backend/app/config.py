@@ -174,6 +174,12 @@ class Settings(BaseSettings):
     TTS_AUDIO_OBJECT_PREFIX: str = "personalized-video"  # S3 key prefix for audio clips
     TTS_SCENE_PADDING_SECONDS: float = 0.5   # Padding added to render_duration after audio
 
+    # Request-path caching (in-process, per worker). The DB/Redis/S3 may live in
+    # other regions, so each round trip costs ~0.2-0.5 s; these cut the trips.
+    AUTH_CACHE_TTL_SECONDS: int = 60         # cached user+roles per token (0 = off)
+    COURSE_LIST_CACHE_TTL_SECONDS: int = 30  # cached GET /courses pages (0 = off)
+    PRESIGN_CACHE_TTL_SECONDS: int = 300     # cached presigned URLs; keep < half of MEDIA_SIGNED_URL_TTL_SECONDS (0 = off)
+
     # Presenters. One is picked at random for each video job (whole video keeps
     # the same teacher). The name selects the narration voice here AND the
     # green-screen clip set in video-render/src/templates/teacherClip.ts.

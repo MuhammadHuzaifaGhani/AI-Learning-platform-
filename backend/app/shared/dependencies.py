@@ -47,9 +47,25 @@ from app.shared.exceptions import (
     TokenExpiredError,
 )
 from app.shared.redis_client import get_auth_redis
+from app.shared.ttl_cache import TTLCache
 
 # HTTPBearer extracts the "Bearer <token>" from Authorization header
 _bearer_scheme = HTTPBearer(auto_error=True)
+
+# (jti, user id) -> authenticated User (roles + permissions loaded). Saves the
+# Redis blacklist check and the DB query on every request for
+# AUTH_CACHE_TTL_SECONDS. Logout and role/status changes invalidate explicitly;
+# other worker processes notice within the TTL. The cached object is returned
+# detached and read-only: request code never writes through current_user.
+_user_cache = TTLCache(get_settings().AUTH_CACHE_TTL_SECONDS)
+
+
+def invalidate_user_cache(user_id=None) -> None:
+    """Drop cached auth state (call after logout, role or status changes). None = all."""
+    if user_id is None:
+        _user_cache.clear()
+    else:
+        _user_cache.delete_where(lambda key: key[1] == str(user_id))
 
 
 async def _load_auth_user(db: AsyncSession, user_id: UUID):
@@ -104,15 +120,21 @@ async def get_current_user(
     # Decode JWT (validates signature + expiry)
     payload = decode_access_token(token)
 
-    # Check Redis JTI blacklist (for tokens revoked on logout)
     jti = payload.get("jti")
+    user_id = UUID(payload["sub"])
+    cache_key = (jti or "", str(user_id))
+    cached = _user_cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    # Check Redis JTI blacklist (for tokens revoked on logout)
     if jti:
         blacklist_key = f"{settings.REDIS_KEY_PREFIX}:blacklist:jwt:{jti}"
         is_blacklisted = await redis.exists(blacklist_key)
         if is_blacklisted:
             raise TokenRevokedError()
 
-    user = await _load_auth_user(db, UUID(payload["sub"]))
+    user = await _load_auth_user(db, user_id)
 
     if user is None:
         from app.shared.exceptions import TokenInvalidError
@@ -123,6 +145,7 @@ async def get_current_user(
     if user.status.value == "suspended":
         raise AccountSuspendedError()
 
+    _user_cache.set(cache_key, user)
     return user
 
 
@@ -152,10 +175,15 @@ async def get_optional_current_user(
 
     settings = get_settings()
     jti = payload.get("jti")
+    cache_key = (jti or "", str(user_id))
+    cached = _user_cache.get(cache_key)
+    if cached is not None:
+        return cached
     if jti and await redis.exists(f"{settings.REDIS_KEY_PREFIX}:blacklist:jwt:{jti}"):
         return None
     user = await _load_auth_user(db, user_id)
     if user and user.status.value != "suspended":
+        _user_cache.set(cache_key, user)
         return user
     return None
 

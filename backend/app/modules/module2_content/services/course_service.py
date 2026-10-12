@@ -15,8 +15,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy import func, select, literal, or_
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import noload, selectinload
 
+from app.config import get_settings
 from app.modules.module2_content.models import Course, CourseModule, CourseStatus, Lesson
 from app.shared.exceptions import (
     BusinessRuleError,
@@ -27,8 +28,18 @@ from app.shared.exceptions import (
 )
 from app.shared.logging_config import get_logger
 from app.shared.pagination import PaginationParams
+from app.shared.ttl_cache import TTLCache
 
 logger = get_logger(__name__)
+
+# GET /courses responses, keyed by (viewer scope, filters, page). Served from
+# memory for COURSE_LIST_CACHE_TTL_SECONDS; every course/module mutation below
+# clears it (other worker processes see the change within the TTL).
+course_list_cache = TTLCache(get_settings().COURSE_LIST_CACHE_TTL_SECONDS)
+
+
+def invalidate_course_list_cache() -> None:
+    course_list_cache.clear()
 
 
 def _slugify(text: str) -> str:
@@ -86,6 +97,7 @@ async def create_course(
     await db.flush()
 
     logger.info("course_created", course_id=str(course.id), slug=final_slug, instructor=str(instructor_id))
+    invalidate_course_list_cache()
     return course
 
 
@@ -137,26 +149,49 @@ async def list_courses(
     status_filter: str | None = None,
     grade: int | None = None,
 ) -> tuple[list[Course], int]:
-    """List courses with pagination. Instructors see only their own; Admins see all."""
-    query = select(Course)
-    count_query = select(func.count(Course.id))
+    """List courses with pagination. Instructors see only their own; Admins see all.
+
+    ONE round trip: the page of courses, each with a `module_count` attribute,
+    plus the total via a window function. The syllabus (modules/lessons/skills/
+    assets) is deliberately NOT loaded — the models' lazy="selectin" chain would
+    otherwise pull every lesson body for every listed course.
+    """
+    module_count = (
+        select(func.count(CourseModule.id))
+        .where(CourseModule.course_id == Course.id)
+        .correlate(Course)
+        .scalar_subquery()
+    )
+    query = select(Course, module_count.label("module_count"), func.count().over().label("total"))
+    query = query.options(noload(Course.modules))
 
     if instructor_id:
         query = query.where(Course.instructor_id == instructor_id)
-        count_query = count_query.where(Course.instructor_id == instructor_id)
     if status_filter:
         query = query.where(Course.status == status_filter)
-        count_query = count_query.where(Course.status == status_filter)
     if grade is not None:
         query = query.where(Course.grade == grade)
-        count_query = count_query.where(Course.grade == grade)
 
-    # Students only see published courses
-    query = query.offset(params.offset).limit(params.limit).order_by(Course.created_at.desc())
+    query = query.order_by(Course.created_at.desc()).offset(params.offset).limit(params.limit)
+    rows = (await db.execute(query)).all()
 
-    result = await db.execute(query)
-    count = await db.execute(count_query)
-    return result.scalars().all(), count.scalar_one()
+    courses: list[Course] = []
+    total = 0
+    for course, count, window_total in rows:
+        course.module_count = int(count or 0)   # plain attribute consumed by the router
+        courses.append(course)
+        total = int(window_total)
+    if not rows and params.offset:
+        # Page past the end: the window total is unavailable, count separately.
+        count_query = select(func.count(Course.id))
+        if instructor_id:
+            count_query = count_query.where(Course.instructor_id == instructor_id)
+        if status_filter:
+            count_query = count_query.where(Course.status == status_filter)
+        if grade is not None:
+            count_query = count_query.where(Course.grade == grade)
+        total = int((await db.execute(count_query)).scalar_one())
+    return courses, total
 
 
 async def update_course(
@@ -187,6 +222,7 @@ async def update_course(
     if thumbnail_object_key is not None:
         course.thumbnail_object_key = thumbnail_object_key
 
+    invalidate_course_list_cache()
     return course
 
 
@@ -227,6 +263,7 @@ async def publish_course(
 
     course.status = CourseStatus.published
     logger.info("course_published", course_id=str(course_id), instructor=str(actor_id))
+    invalidate_course_list_cache()
     return course
 
 
@@ -242,6 +279,7 @@ async def delete_course(
         raise PermissionDeniedError()
     await db.delete(course)
     await db.flush()
+    invalidate_course_list_cache()
     logger.info("course_deleted", course_id=str(course_id), actor=str(actor_id))
 
 
@@ -273,6 +311,7 @@ async def create_module(
     db.add(module)
     await db.flush()
     logger.info("module_created", module_id=str(module.id), course_id=str(course_id))
+    invalidate_course_list_cache()
     return module
 
 

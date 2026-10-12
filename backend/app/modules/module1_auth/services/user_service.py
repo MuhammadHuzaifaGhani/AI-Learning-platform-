@@ -31,6 +31,12 @@ from app.shared.pagination import PaginationParams
 logger = get_logger(__name__)
 
 
+def _invalidate(user_id) -> None:
+    """Cached auth state must not outlive a role/status change."""
+    from app.shared.dependencies import invalidate_user_cache
+    invalidate_user_cache(user_id)
+
+
 async def get_user_by_id(db: AsyncSession, user_id: uuid.UUID) -> User:
     """Fetch a user by ID with roles loaded. Raises 404 if not found."""
     result = await db.execute(
@@ -101,6 +107,7 @@ async def update_user(
         user.parental_consent = parental_consent
 
     logger.info("user_updated", user_id=str(user_id))
+    _invalidate(user_id)
     return user
 
 
@@ -142,6 +149,7 @@ async def assign_role(
         metadata={"role": role_name},
     ))
     logger.info("role_assigned", user_id=str(user_id), role=role_name, actor=str(actor_id))
+    _invalidate(user_id)
 
 
 async def revoke_role(
@@ -178,3 +186,4 @@ async def revoke_role(
         metadata={"role": role_name},
     ))
     logger.info("role_revoked", user_id=str(user_id), role=role_name, actor=str(actor_id))
+    _invalidate(user_id)

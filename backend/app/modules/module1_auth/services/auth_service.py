@@ -29,7 +29,7 @@ from datetime import datetime, timedelta, timezone
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.config import get_settings
 from app.modules.module1_auth.models import (
@@ -37,6 +37,7 @@ from app.modules.module1_auth.models import (
     PasswordResetToken,
     RefreshToken,
     Role,
+    RolePermission,
     User,
     UserRole,
     UserStatus,
@@ -166,12 +167,14 @@ async def _get_user_with_roles(db: AsyncSession, email: str) -> User | None:
         select(User)
         .where(User.email == email.lower().strip())
         .options(
-            selectinload(User.user_roles)
-            .selectinload(UserRole.role)
-            .selectinload(Role.role_permissions)
+            # one joined query instead of four round trips
+            joinedload(User.user_roles)
+            .joinedload(UserRole.role)
+            .joinedload(Role.role_permissions)
+            .joinedload(RolePermission.permission)
         )
     )
-    return result.scalar_one_or_none()
+    return result.unique().scalar_one_or_none()
 
 
 async def _get_user_with_roles_by_id(db: AsyncSession, user_id: uuid.UUID) -> User | None:
@@ -180,12 +183,14 @@ async def _get_user_with_roles_by_id(db: AsyncSession, user_id: uuid.UUID) -> Us
         select(User)
         .where(User.id == user_id)
         .options(
-            selectinload(User.user_roles)
-            .selectinload(UserRole.role)
-            .selectinload(Role.role_permissions)
+            # one joined query instead of four round trips
+            joinedload(User.user_roles)
+            .joinedload(UserRole.role)
+            .joinedload(Role.role_permissions)
+            .joinedload(RolePermission.permission)
         )
     )
-    return result.scalar_one_or_none()
+    return result.unique().scalar_one_or_none()
 
 
 def _build_token_data(user: User) -> tuple[list[str], list[str]]:
@@ -501,6 +506,8 @@ async def logout_user(
         blacklist_key = f"{settings.REDIS_KEY_PREFIX}:blacklist:jwt:{current_jti}"
         access_ttl = settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
         await redis.set(blacklist_key, "1", ex=access_ttl)
+    from app.shared.dependencies import invalidate_user_cache
+    invalidate_user_cache(user_id)
 
     await _write_audit_log(db, action="user.logout", actor_id=user_id)
     logger.info("user_logout", user_id=str(user_id))

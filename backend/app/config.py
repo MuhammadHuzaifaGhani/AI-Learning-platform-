@@ -177,6 +177,8 @@ class Settings(BaseSettings):
     OPENAI_TTS_API_KEY: str = ""          # Required if TTS_PROVIDER=openai_tts
     OPENAI_TTS_MODEL: str = "tts-1"       # tts-1 | tts-1-hd
     OPENAI_TTS_VOICE: str = "nova"        # alloy | echo | fable | onyx | nova | shimmer
+    TTS_REQUEST_TIMEOUT_SECONDS: int = 120 # per-call HTTP timeout; gpt-4o-mini-tts regularly needs >30s per scene
+    TTS_MAX_ATTEMPTS: int = 4             # retries per scene on transient provider errors (timeouts, 5xx)
     ELEVENLABS_API_KEY: str = ""          # Required if TTS_PROVIDER=elevenlabs
     ELEVENLABS_VOICE_ID: str = ""         # ElevenLabs voice ID
     TTS_SPEAKING_RATE: float = 1.0        # 0.25–4.0 for OpenAI; 0.7–1.2 for ElevenLabs

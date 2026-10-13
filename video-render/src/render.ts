@@ -50,9 +50,12 @@ const TEACHER_PAUSE_SECONDS = Number(process.env.VIDEO_TEACHER_PAUSE_SECONDS || 
 
 // ── Performance settings (passed by render_service.py; safe defaults) ──────
 const CONCURRENCY = (() => {
+  // Remotion refuses concurrency > CPU cores, so always clamp to what the container exposes
+  // (Railway/Docker often report 1-2 cores regardless of the vCPU limit).
+  const cores = Math.max(1, os.cpus().length);
   const configured = Number(process.env.VIDEO_RENDER_CONCURRENCY || 0);
-  if (Number.isFinite(configured) && configured >= 1) return Math.min(16, Math.floor(configured));
-  return Math.max(2, Math.min(8, os.cpus().length - 2));
+  if (Number.isFinite(configured) && configured >= 1) return Math.min(cores, 16, Math.floor(configured));
+  return Math.max(1, Math.min(8, cores - 2));
 })();
 const OUTPUT_HEIGHT = Number(process.env.VIDEO_OUTPUT_HEIGHT || 1080);
 

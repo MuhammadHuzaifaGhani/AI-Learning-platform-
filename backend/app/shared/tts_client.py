@@ -250,7 +250,9 @@ async def _synthesize_openai(text: str, voice: str | None = None) -> bytes:
             "Set it in .env or enable TTS_MOCK_MODE=true for development."
         )
     import openai
-    client = openai.AsyncOpenAI(api_key=key, timeout=30.0, max_retries=0)
+    client = openai.AsyncOpenAI(
+        api_key=key, timeout=float(settings.TTS_REQUEST_TIMEOUT_SECONDS), max_retries=0
+    )
     response = await client.audio.speech.create(
         model=settings.OPENAI_TTS_MODEL,
         voice=voice or settings.OPENAI_TTS_VOICE,  # type: ignore[arg-type]
@@ -276,7 +278,7 @@ async def _synthesize_elevenlabs(text: str, voice: str | None = None) -> bytes:
             "Set them in .env or enable TTS_MOCK_MODE=true for development."
         )
     import httpx
-    async with httpx.AsyncClient(timeout=30.0) as client:
+    async with httpx.AsyncClient(timeout=float(settings.TTS_REQUEST_TIMEOUT_SECONDS)) as client:
         resp = await client.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
             headers={
@@ -356,7 +358,7 @@ async def synthesize_narration(
     # ── Real providers ───────────────────────────────────────────────────────
     provider = settings.TTS_PROVIDER
 
-    max_retries = 3
+    max_retries = max(1, int(settings.TTS_MAX_ATTEMPTS))
     for attempt in range(max_retries):
         try:
             if provider == "openai_tts":

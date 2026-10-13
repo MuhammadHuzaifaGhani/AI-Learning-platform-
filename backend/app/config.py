@@ -80,18 +80,28 @@ class Settings(BaseSettings):
     # -------------------------------------------------------------------------
     JWT_PRIVATE_KEY_PATH: Path = Path("./keys/private.pem")
     JWT_PUBLIC_KEY_PATH: Path = Path("./keys/public.pem")
+
+    # Production/Railway can provide the PEM contents directly as environment
+    # variables. Local development can continue using the files above.
+    JWT_PRIVATE_KEY: str = ""
+    JWT_PUBLIC_KEY: str = ""
+
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     JWT_ALGORITHM: str = "RS256"
 
     @property
     def jwt_private_key(self) -> str:
-        """Load RSA private key from file at runtime."""
+        """Load RSA private key from env when available, otherwise from file."""
+        if self.JWT_PRIVATE_KEY.strip():
+            return self.JWT_PRIVATE_KEY.replace("\\n", "\n").strip()
         return self.JWT_PRIVATE_KEY_PATH.read_text()
 
     @property
     def jwt_public_key(self) -> str:
-        """Load RSA public key from file at runtime."""
+        """Load RSA public key from env when available, otherwise from file."""
+        if self.JWT_PUBLIC_KEY.strip():
+            return self.JWT_PUBLIC_KEY.replace("\\n", "\n").strip()
         return self.JWT_PUBLIC_KEY_PATH.read_text()
 
     # -------------------------------------------------------------------------

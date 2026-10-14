@@ -15,7 +15,7 @@ export function videoView(job: VideoGenerationJob): 'preparing' | 'ready' | 'fai
  return 'preparing';
 }
 export const videoStatusLabels: Record<string,string> = {
- queued:'Your lesson is queued',planning:'Planning your lesson',scripting:'Writing your explanation',
+ queued:'Waiting in line — many students are learning right now',planning:'Planning your lesson',scripting:'Writing your explanation',
  storyboard_ready:'Your visual lesson is planned',assets_preparing:'Preparing teaching visuals',
  audio_generating:'Recording your narration',audio_ready:'Narration is ready',rendering:'Animating your lesson',
  uploading:'Saving your private video',ready:'Your personalized lesson is ready',failed:'Your lesson could not be completed',
@@ -27,6 +27,8 @@ export function videoCanResume(job: VideoGenerationJob, now = Date.now()): boole
  const updated=Date.parse(job.updated_at || job.started_at || job.created_at || '');
  // A healthy long render can run for the backend's bounded 30-minute budget.
  // Never present that normal render as abandoned after only 15 minutes.
- const idleBudget=job.status==='rendering' ? 31*60*1000 : 15*60*1000;
+ // A queued lesson is waiting its turn behind other students, not stuck: when many
+ // students request videos at once the wait can be long, so allow up to 2 hours.
+ const idleBudget=job.status==='queued' ? 120*60*1000 : job.status==='rendering' ? 31*60*1000 : 15*60*1000;
  return Number.isFinite(updated) && now-updated>idleBudget;
 }

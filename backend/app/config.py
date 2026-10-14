@@ -189,6 +189,7 @@ class Settings(BaseSettings):
     # Request-path caching (in-process, per worker). The DB/Redis/S3 may live in
     # other regions, so each round trip costs ~0.2-0.5 s; these cut the trips.
     AUTH_CACHE_TTL_SECONDS: int = 60
+    REQUIRE_EMAIL_VERIFICATION: bool = False  # turn on only once verification emails are really sent
     REFRESH_REUSE_GRACE_SECONDS: int = 60   # a refresh token rotated this recently is a tab overlap, not theft         # cached user+roles per token (0 = off)
     COURSE_LIST_CACHE_TTL_SECONDS: int = 30  # cached GET /courses pages (0 = off)
     PRESIGN_CACHE_TTL_SECONDS: int = 300     # cached presigned URLs; keep < half of MEDIA_SIGNED_URL_TTL_SECONDS (0 = off)

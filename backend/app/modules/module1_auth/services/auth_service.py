@@ -255,8 +255,10 @@ async def register_user(
              f"(DEVELOPMENT MODE: Email verification auto-approved for testing)"
     )
 
-    # For development: auto-verify email
-    if settings.is_development:
+    # No verification email is actually delivered yet (_send_email only logs), so a
+    # student could never complete verification. Until real email delivery exists,
+    # verify automatically unless REQUIRE_EMAIL_VERIFICATION is switched on.
+    if settings.is_development or not settings.REQUIRE_EMAIL_VERIFICATION:
         user.email_verified = True
         user.status = UserStatus.active
 
@@ -319,7 +321,14 @@ async def login_user(
         raise AccountSuspendedError()
 
     if not user.email_verified:
-        raise EmailNotVerifiedError()
+        if settings.REQUIRE_EMAIL_VERIFICATION:
+            raise EmailNotVerifiedError()
+        # Accounts registered while verification was enforced without any email being
+        # sent are unblocked here: the correct password proves ownership of the account.
+        user.email_verified = True
+        if user.status == UserStatus.pending_verification:
+            user.status = UserStatus.active
+        logger.info("user_auto_verified_on_login", user_id=str(user.id))
 
     # Issue access token
     roles, permissions = _build_token_data(user)

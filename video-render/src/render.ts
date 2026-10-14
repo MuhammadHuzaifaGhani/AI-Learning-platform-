@@ -48,11 +48,28 @@ const FFPROBE = process.env.FFPROBE_BINARY || "ffprobe";
 // Set e.g. 1.5 to also go idle during long mid-scene pauses.
 const TEACHER_PAUSE_SECONDS = Number(process.env.VIDEO_TEACHER_PAUSE_SECONDS || 9999);
 
+/** CPU cores actually usable by this process: honours the container's cgroup quota (Railway,
+ *  Docker, Kubernetes), which is what Remotion checks; os.cpus() reports the host instead. */
+function containerCpuCount(): number {
+  let cores = typeof os.availableParallelism === "function" ? os.availableParallelism() : os.cpus().length;
+  try {                                                             // cgroup v2: "quota period"
+    const [quota, period] = fs.readFileSync("/sys/fs/cgroup/cpu.max", "utf8").trim().split(/\s+/);
+    if (quota !== "max") cores = Math.min(cores, Math.max(1, Math.floor(Number(quota) / Number(period))));
+  } catch {
+    try {                                                           // cgroup v1
+      const quota = Number(fs.readFileSync("/sys/fs/cgroup/cpu/cpu.cfs_quota_us", "utf8"));
+      const period = Number(fs.readFileSync("/sys/fs/cgroup/cpu/cpu.cfs_period_us", "utf8"));
+      if (quota > 0 && period > 0) cores = Math.min(cores, Math.max(1, Math.floor(quota / period)));
+    } catch { /* not in a cgroup-limited container */ }
+  }
+  return cores;
+}
+
 // ── Performance settings (passed by render_service.py; safe defaults) ──────
 const CONCURRENCY = (() => {
   // Remotion refuses concurrency > CPU cores, so always clamp to what the container exposes
   // (Railway/Docker often report 1-2 cores regardless of the vCPU limit).
-  const cores = Math.max(1, os.cpus().length);
+  const cores = Math.max(1, containerCpuCount());
   const configured = Number(process.env.VIDEO_RENDER_CONCURRENCY || 0);
   if (Number.isFinite(configured) && configured >= 1) return Math.min(cores, 16, Math.floor(configured));
   return Math.max(1, Math.min(8, cores - 2));
@@ -449,7 +466,7 @@ async function renderTemplate(
     const place = teacher.kind === "clip" ? teacher.set.place : { left: LAYOUT.teacher.left, bottom: LAYOUT.teacher.bottom, height: LAYOUT.teacher.height };
     const tx = Math.round(place.left * scale);
     const ty = Math.round((payload.video_config.height - place.bottom - place.height) * scale);
-    const args = ["-y", "-hide_banner", "-loglevel", "error",
+    const args = ["-y", "-hide_banner", "-loglevel", "error", "-filter_threads", String(Math.min(4, containerCpuCount())),
       "-framerate", String(fps), "-start_number", "0", "-i", seqPattern];
     const FADE = 0.2;
     let teacherFilter: string;
@@ -463,8 +480,10 @@ async function renderTemplate(
       // one input pair (colour, alpha) per segment; all-intra clips make -ss frame-exact
       segs.forEach((sg, i) => {
         const extra = i < segs.length - 1 ? FADE : 0;
-        args.push("-ss", sg.src.toFixed(6), "-t", (sg.len + extra).toFixed(6), "-i", teacher.clips[sg.role].color);
-        args.push("-ss", sg.src.toFixed(6), "-t", (sg.len + extra).toFixed(6), "-i", teacher.clips[sg.role].alpha);
+        // -threads 1 per input: with ~70 inputs the default (one decoder thread per host core
+        // each) exceeds a container's thread limit -> "Resource temporarily unavailable".
+        args.push("-threads", "1", "-ss", sg.src.toFixed(6), "-t", (sg.len + extra).toFixed(6), "-i", teacher.clips[sg.role].color);
+        args.push("-threads", "1", "-ss", sg.src.toFixed(6), "-t", (sg.len + extra).toFixed(6), "-i", teacher.clips[sg.role].alpha);
       });
       audioBase = 1 + segs.length * 2;
       const chain = (which: 0 | 1, fmt: string, out: string) => {
@@ -499,6 +518,7 @@ async function renderTemplate(
     fs.writeFileSync(filterPath, filter);
     args.push("-filter_complex_script", filterPath, "-map", "[vout]", "-map", "[aout]",
       "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-r", String(fps),
+      "-threads", String(Math.min(8, containerCpuCount())),
       "-c:a", "aac", "-b:a", "128k", "-t", totalSeconds.toFixed(3), "-movflags", "+faststart", outputPath);
     await run(FFMPEG, args, "assemble");
     timing("ffmpeg_assemble", ffStarted);

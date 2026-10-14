@@ -21,7 +21,7 @@ function CreateCourseModalForm({ open, onClose }: {open: boolean;onClose: () => 
   const checkpoint = useRef(newCreationCheckpoint());
   const submitting = useRef(false);
   const [createdCourseId, setCreatedCourseId] = useState<string | null>(null);
-  const [skills, setSkills] = useState<{id: string; name: string}[]>([]);
+  const [skills, setSkills] = useState<{id: string; name: string; slug?: string}[]>([]);
   const [skillId, setSkillId] = useState('');
   const [title, setTitle] = useState('');
   const [grade, setGrade] = useState<Grade>(5);
@@ -44,6 +44,53 @@ function CreateCourseModalForm({ open, onClose }: {open: boolean;onClose: () => 
       ],
     },
   ]);
+
+  // Subject-specific skill filtering
+  const filteredSkills = React.useMemo(() => {
+    return skills.filter((s) => {
+      const name = s.name.toLowerCase();
+      const slug = (s.slug || '').toLowerCase();
+      if (subject === 'science') {
+        return name.includes('living') || name.includes('solar') || name.includes('earth') ||
+               name.includes('force') || name.includes('energy') || name.includes('matter') ||
+               name.includes('science') || slug.includes('science') || slug.includes('solar') ||
+               slug.includes('living') || slug.includes('forces') || slug.includes('matter');
+      }
+      if (subject === 'math') {
+        return name.includes('algebra') || name.includes('math') || name.includes('calculus') ||
+               name.includes('statistic') || slug.includes('math') || slug.includes('algebra') ||
+               slug.includes('calculus') || slug.includes('statistics') || slug.includes('linear');
+      }
+      if (subject === 'english') {
+        return name.includes('reading') || name.includes('vocabulary') || name.includes('grammar') ||
+               name.includes('english') || slug.includes('reading') || slug.includes('vocabulary') ||
+               slug.includes('grammar') || slug.includes('writing');
+      }
+      if (subject === 'computer') {
+        return name.includes('program') || name.includes('comput') || name.includes('python') ||
+               name.includes('algorithm') || name.includes('hardware') || name.includes('machine learning') ||
+               name.includes('data science') || slug.includes('program') || slug.includes('computer') ||
+               slug.includes('python') || slug.includes('algorithm');
+      }
+      return true;
+    });
+  }, [skills, subject]);
+
+  // Check whether all required fields are satisfied so button can be enabled
+  const isValid = React.useMemo(() => {
+    if (title.trim().length < 3) return false;
+    if (!description.trim()) return false;
+    if (!skillId) return false;
+    if (!modules.length) return false;
+    for (const m of modules) {
+      if (!m.title.trim() || !m.lessons.length) return false;
+      for (const l of m.lessons) {
+        if (!l.title.trim()) return false;
+        if (publish && (!l.videoFile || !l.bodyMarkdown.trim())) return false;
+      }
+    }
+    return true;
+  }, [title, description, skillId, modules, publish]);
 
   const [activeTab, setActiveTab] = useState<'details' | 'curriculum' | 'media'>('details');
   const [error, setError] = useState<string | null>(null);
@@ -244,8 +291,10 @@ function CreateCourseModalForm({ open, onClose }: {open: boolean;onClose: () => 
                   id="course-subject"
                   value={subject}
                   onChange={(e) => {
-                    setSubject(e.target.value as Subject);
+                    const newSubj = e.target.value as Subject;
+                    setSubject(newSubj);
                     setTeacherId('');
+                    setSkillId('');
                   }}
                   className={fieldClass}
                 >
@@ -266,7 +315,7 @@ function CreateCourseModalForm({ open, onClose }: {open: boolean;onClose: () => 
               Curriculum skill *
               <select value={skillId} onChange={e => setSkillId(e.target.value)} className={fieldClass}>
                 <option value="">Choose a skill for assessment</option>
-                {skills.map(skill => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
+                {filteredSkills.map(skill => <option key={skill.id} value={skill.id}>{skill.name}</option>)}
               </select>
             </label>
             <label className="flex cursor-pointer items-center gap-3 rounded-2xl bg-surface p-3.5">
@@ -508,7 +557,20 @@ function CreateCourseModalForm({ open, onClose }: {open: boolean;onClose: () => 
             <Button variant="ghost" type="button" onClick={onClose} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button
+              type="submit"
+              disabled={isSubmitting || !isValid}
+              className={`transition-all duration-200 ${
+                !isValid && !isSubmitting
+                  ? 'opacity-40 cursor-not-allowed saturate-50'
+                  : 'opacity-100 cursor-pointer shadow-md'
+              }`}
+              title={
+                !isValid
+                  ? 'Please complete all required fields (title, description, curriculum skill, and module lessons) before creating'
+                  : undefined
+              }
+            >
               {isSubmitting ? submitStep || 'Creating Course...' : createdCourseId ? 'Continue saving course' : 'Create Course'}
             </Button>
           </div>

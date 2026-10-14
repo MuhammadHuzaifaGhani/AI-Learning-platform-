@@ -790,7 +790,7 @@ async def list_curriculum_skills(db: AsyncSession = Depends(get_db)):
     from sqlalchemy import select
     from app.modules.shared_models.skill_taxonomy import SkillTaxonomy
     skills = (await db.execute(select(SkillTaxonomy).order_by(SkillTaxonomy.name))).scalars().all()
-    return [{"id": skill.id, "name": skill.name, "description": skill.description} for skill in skills]
+    return [{"id": skill.id, "name": skill.name, "slug": skill.slug, "description": skill.description} for skill in skills]
 
 
 @router.post("/uploads/relay", tags=["Assets"], dependencies=[Depends(require_permission("course:create"))])

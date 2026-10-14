@@ -14,7 +14,7 @@ async function getErrorMessage(res: Response, fallback: string): Promise<string>
 
 const pendingUploads = new WeakMap<File,Map<string,{presign:{presigned_url:string;upload_id:string};uploaded:boolean}>>();
 export const adminApi = {
-  async listSkills(): Promise<{id: string; name: string}[]> {
+  async listSkills(): Promise<{id: string; name: string; slug?: string}[]> {
     const res = await fetchWithAuth('/skills');
     if (!res.ok) throw new Error('Could not load curriculum skills.');
     return res.json();

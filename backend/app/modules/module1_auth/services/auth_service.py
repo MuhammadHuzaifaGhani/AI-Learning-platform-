@@ -404,6 +404,15 @@ async def refresh_token(
 
     # DETECT TOKEN REUSE (Attempted attack with an already-used/revoked token)
     if stored_token.revoked_at is not None or not stored_token.is_valid:
+        # Benign overlap: a second browser tab (or a request already in flight) presenting a
+        # token that was rotated moments ago is not theft. Reject it without revoking the
+        # user's other sessions; the tab recovers on its next request with the shared new token.
+        revoked_at = stored_token.revoked_at
+        if revoked_at is not None and revoked_at.tzinfo is None:
+            revoked_at = revoked_at.replace(tzinfo=timezone.utc)
+        if revoked_at is not None and (datetime.now(timezone.utc) - revoked_at).total_seconds() < settings.REFRESH_REUSE_GRACE_SECONDS:
+            logger.info("refresh_token_rotation_overlap", user_id=str(user.id), token_id=str(stored_token.id))
+            raise InvalidCredentialsError()
         # Compromised Token Family Detected: Invalidate all tokens for user!
         logger.warning(
             "refresh_token_reuse_detected",

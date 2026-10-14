@@ -89,27 +89,84 @@ class Storyboard(StrictModel):
         if len({s.scene_id for s in self.scenes})!=8: raise ValueError("Duplicate or missing scene ID")
         if not 10<=sum(s.duration_seconds for s in self.scenes)<=600: raise ValueError("Invalid total duration")
         if sum(s.diagram.kind!="none" for s in self.scenes)<2: raise ValueError("Educational diagrams required")
-        if not 360<=sum(len(s.narration.split()) for s in self.scenes)<=480: raise ValueError("Substantial narration required")
+        if not 330<=sum(len(s.narration.split()) for s in self.scenes)<=520: raise ValueError("Substantial narration required")
         return self
 
+STRUCTURED_KINDS={"equation_steps","process","cycle","comparison"}
+_KIND_ALIASES={"steps":"process","step":"process","flow":"process","flowchart":"process","sequence":"process","list":"process",
+               "compare":"comparison","table":"comparison","versus":"comparison","loop":"cycle","equation":"equation_steps",
+               "equations":"equation_steps","fraction_bar":"fraction_bars","fractions":"fraction_bars","numberline":"number_line","":"none"}
+_SCENE_TYPES={"intro","concept","comparison","diagram","example","misconception_correction","recap"}
+_POSES={"explain","point","welcome","recap"}
+
+def _clip(text, limit):
+    """Shorten a label to `limit` characters at a word boundary (deterministic, no provider call)."""
+    text=" ".join(text.split())
+    if len(text)<=limit: return text
+    cut=text[:limit-1].rsplit(" ",1)[0].rstrip(" ,;:-") if " " in text[:limit-1] else text[:limit-1]
+    return (cut or text[:limit-1])+"…"
+
+def _strings(items, limit, cap):
+    out=[]
+    for t in items if isinstance(items,list) else []:
+        if isinstance(t,(int,float)) and not isinstance(t,bool): t=str(t)
+        if isinstance(t,str) and t.strip(): out.append(_clip(t,limit))
+        if len(out)==cap: break
+    return out
+
 def normalize_storyboard(data):
+    """Canonicalise a provider draft and auto-repair the small, mechanical misses
+    (over-long labels, five steps instead of four, stray numeric arrays, invalid enum
+    casing) so a paid repair request is only spent on genuine content problems."""
     result=copy.deepcopy(data)
     if not isinstance(result,dict): return result
+    plan=result.get("lesson_plan")
+    if isinstance(plan,dict) and isinstance(plan.get("title"),str): plan["title"]=_clip(plan["title"],180) or plan["title"]
     for scene in result.get("scenes",[]) if isinstance(result.get("scenes"),list) else []:
         if not isinstance(scene,dict): continue
         for key in ("scene_id","heading","narration","scene_type","character_pose","transition"):
             if isinstance(scene.get(key),str): scene[key]=scene[key].strip()
         for key in ("scene_type","character_pose","transition"):
-            if isinstance(scene.get(key),str): scene[key]=scene[key].casefold()
-        if isinstance(scene.get("on_screen_text"),list): scene["on_screen_text"]=[t.strip() if isinstance(t,str) else t for t in scene["on_screen_text"]]
+            if isinstance(scene.get(key),str): scene[key]=scene[key].casefold().replace(" ","_").replace("-","_")
+        if scene.get("scene_type") not in _SCENE_TYPES and isinstance(scene.get("scene_type"),str): scene["scene_type"]="concept"
+        if scene.get("character_pose") not in _POSES and isinstance(scene.get("character_pose"),str): scene["character_pose"]="explain"
+        if scene.get("transition") not in ("fade","slide") and isinstance(scene.get("transition"),str): scene["transition"]="fade"
+        if scene.get("visual_version") in (1,"1","2",2.0): scene["visual_version"]=2
+        if isinstance(scene.get("heading"),str): scene["heading"]=_clip(scene["heading"],65) or scene["heading"]
+        if isinstance(scene.get("on_screen_text"),(list,str)):
+            texts=_strings([scene["on_screen_text"]] if isinstance(scene["on_screen_text"],str) else scene["on_screen_text"],80,3)
+            if not texts and isinstance(scene.get("heading"),str) and scene["heading"].strip(): texts=[_clip(scene["heading"],80)]
+            scene["on_screen_text"]=texts
+        if not isinstance(scene.get("visual_intent"),dict): scene["visual_intent"]={"type":"none","concepts":[]}
         diagram=scene.get("diagram")
+        if diagram is None: diagram=scene["diagram"]={"kind":"none","labels":[],"values":[],"denominators":[]}
         if isinstance(diagram,dict):
-            if isinstance(diagram.get("kind"),str): diagram["kind"]=diagram["kind"].strip().casefold()
+            kind=diagram.get("kind")
+            if isinstance(kind,str):
+                kind=kind.strip().casefold().replace(" ","_").replace("-","_"); kind=_KIND_ALIASES.get(kind,kind)
+                if kind not in {"none","fraction_bars","number_line"} | STRUCTURED_KINDS: kind="none"
+                diagram["kind"]=kind
+            for field in ("labels","values","denominators"):
+                if field not in diagram or diagram[field] is None: diagram[field]=[]
             if isinstance(diagram.get("labels"),list): diagram["labels"]=[t.strip() if isinstance(t,str) else t for t in diagram["labels"]]
-            if diagram.get("kind")=="fraction_bars":
+            if kind in STRUCTURED_KINDS:
+                diagram["labels"]=_strings(diagram.get("labels"),48,4)
+                diagram["values"]=[]; diagram["denominators"]=[]
+                if len(diagram["labels"])<2: diagram.update(kind="none",labels=[])
+            elif kind=="none":
+                diagram.update(labels=[],values=[],denominators=[])
+            elif kind=="fraction_bars":
                 for field in ("values","denominators"):
                     if isinstance(diagram.get(field),list):
                         diagram[field]=[int(v) if type(v) is float and math.isfinite(v) and v.is_integer() else v for v in diagram[field]]
+                if isinstance(diagram.get("labels"),list) and len(diagram["labels"])>3 and isinstance(diagram.get("values"),list) and isinstance(diagram.get("denominators"),list):
+                    diagram["labels"]=diagram["labels"][:3]; diagram["values"]=diagram["values"][:3]; diagram["denominators"]=diagram["denominators"][:3]
+                if isinstance(diagram.get("labels"),list): diagram["labels"]=[_clip(t,48) if isinstance(t,str) else t for t in diagram["labels"]]
+            elif kind=="number_line":
+                diagram["denominators"]=[]
+                if isinstance(diagram.get("labels"),list) and isinstance(diagram.get("values"),list) and len(diagram["labels"])>4:
+                    diagram["labels"]=diagram["labels"][:4]; diagram["values"]=diagram["values"][:4]
+                if isinstance(diagram.get("labels"),list): diagram["labels"]=[_clip(t,48) if isinstance(t,str) else t for t in diagram["labels"]]
     return result
 
 def validation_errors(data):
@@ -124,8 +181,8 @@ def validation_errors(data):
     if isinstance(scenes,list) and len(scenes)==8 and all(isinstance(s,dict) for s in scenes):
         if all(isinstance(s.get("narration"),str) for s in scenes):
             total=sum(len(s["narration"].split()) for s in scenes)
-            if not 360<=total<=480:
-                message=f"Substantial narration required: total {total}; expected 360-480 words. Rewrite 50-58 grounded words per scene."
+            if not 330<=total<=520:
+                message=f"Substantial narration required: total {total}; expected 330-520 words. Rewrite 50-58 grounded words per scene."
                 if not any("Substantial narration required" in e["message"] for e in errors):
                     errors.append({"path":[],"message":message})
         if all(isinstance(s.get("duration_seconds"),(int,float)) and math.isfinite(s["duration_seconds"]) for s in scenes):

@@ -24,8 +24,8 @@ def job_fixture(status=VideoJobStatus.audio_ready):
 
 @pytest.mark.asyncio
 async def test_two_precise_diagram_errors_targeted_repair_preserves_every_other_field(monkeypatch):
-    bad=board(); bad['scenes'][1]['diagram']={'kind':'number_line','labels':['a','b','c','d','e'],'values':[.1,.3,.5,.7,.9],'denominators':[]}
-    bad['scenes'][6]['diagram']={'kind':'equation_steps','labels':['Mean','Deviation','Square','Average','Root'],'values':[],'denominators':[]}
+    bad=board(); bad['scenes'][1]['diagram']={'kind':'number_line','labels':['a','b'],'values':[.1,1.5],'denominators':[]}
+    bad['scenes'][6]['diagram']={'kind':'equation_steps','labels':['1/2 = 2/3','2/3 = 4/6'],'values':[],'denominators':[]}
     errors=validation_errors(bad)
     assert {tuple(e['path']) for e in errors}=={('scenes',1,'diagram'),('scenes',6,'diagram')}
     patch={'repairs':[{'scene_id':bad['scenes'][i]['scene_id'],'field':'diagram','value':board()['scenes'][i]['diagram']} for i in [1,6]]}
@@ -95,7 +95,7 @@ async def test_worker_render_failure_and_restart_preserve_valid_script_audio(mon
     renderer=AsyncMock(side_effect=render)
     from app.shared.tts_client import _text_hash,sanitize_narration
     for clip in j.audio_manifest_json['scenes']:clip['text_hash']=_text_hash(sanitize_narration(j.scene_json['scenes'][0]['narration']))
-    monkeypatch.setattr(audio,'get_settings',lambda:NS(TTS_AUDIO_OBJECT_PREFIX='personalized-video',TTS_MOCK_MODE=False,TTS_PROVIDER='openai_tts',OPENAI_TTS_VOICE='alloy',TTS_SCENE_PADDING_SECONDS=.8))
+    monkeypatch.setattr(audio,'get_settings',lambda:NS(TTS_AUDIO_OBJECT_PREFIX='personalized-video',TTS_MOCK_MODE=False,TTS_PROVIDER='openai_tts',OPENAI_TTS_VOICE='alloy',TTS_SCENE_PADDING_SECONDS=.8,tts_voice_for=lambda teacher:'alloy'))
     monkeypatch.setattr(audio,'object_exists',AsyncMock(return_value=True));monkeypatch.setattr(audio,'synthesize_narration',tts)
     monkeypatch.setattr(worker,'generate_personalized_script_and_scenes',paid_script);monkeypatch.setattr(worker,'generate_scene_audio',audio.generate_scene_audio);monkeypatch.setattr(worker,'render_video',renderer)
     assert (await worker._process_owned_job(j.id,db))['reason']=='VIDEO_RENDER_FAILED'
@@ -134,7 +134,7 @@ async def test_concurrent_queue_delivery_has_only_one_expensive_owner(monkeypatc
 @pytest.mark.asyncio
 async def test_tts_transient_retry_has_one_owner_and_measured_audio(monkeypatch):
     from app.shared import tts_client
-    settings=NS(TTS_MOCK_MODE=False,is_production=False,TTS_PROVIDER='openai_tts',OPENAI_TTS_VOICE='alloy')
+    settings=NS(TTS_MOCK_MODE=False,is_production=False,TTS_PROVIDER='openai_tts',OPENAI_TTS_VOICE='alloy',TTS_MAX_ATTEMPTS=3,TTS_REQUEST_TIMEOUT_SECONDS=120)
     monkeypatch.setattr(tts_client,'get_settings',lambda:settings)
     provider=AsyncMock(side_effect=[TimeoutError(),b'mp3'])
     monkeypatch.setattr(tts_client,'_synthesize_openai',provider);monkeypatch.setattr(tts_client,'measure_mp3_duration',lambda _:20.)
@@ -144,7 +144,7 @@ async def test_tts_transient_retry_has_one_owner_and_measured_audio(monkeypatch)
 @pytest.mark.asyncio
 async def test_audio_upload_retry_reuses_paid_clip_and_preserves_future_clips(monkeypatch):
     j,db=job_fixture(VideoJobStatus.storyboard_ready)
-    settings=NS(TTS_AUDIO_OBJECT_PREFIX='personalized-video',TTS_MOCK_MODE=False,TTS_PROVIDER='openai_tts',OPENAI_TTS_VOICE='alloy',TTS_SCENE_PADDING_SECONDS=.8)
+    settings=NS(TTS_AUDIO_OBJECT_PREFIX='personalized-video',TTS_MOCK_MODE=False,TTS_PROVIDER='openai_tts',OPENAI_TTS_VOICE='alloy',TTS_SCENE_PADDING_SECONDS=.8,tts_voice_for=lambda teacher:'alloy')
     monkeypatch.setattr(audio,'get_settings',lambda:settings)
     from app.shared.tts_client import _text_hash,sanitize_narration,TTSSynthesisResult
     h=_text_hash(sanitize_narration(j.scene_json['scenes'][0]['narration']))
@@ -169,8 +169,8 @@ def test_ready_is_terminal_even_for_failure_transition():
 @pytest.mark.asyncio
 async def test_invalid_diagram_does_not_hide_aggregate_narration_error(monkeypatch):
     value=board()
-    for scene in value['scenes']:scene['narration']=' '.join(['grounded']*44)
-    value['scenes'][2]['diagram']={'kind':'number_line','labels':['a','b','c','d','e'],'values':[.1,.3,.5,.7,.9],'denominators':[]}
+    for scene in value['scenes']:scene['narration']=' '.join(['grounded']*40)
+    value['scenes'][2]['diagram']={'kind':'number_line','labels':['a','b'],'values':[.1,1.5],'denominators':[]}
     errors=validation_errors(value)
     assert any(e['path']==['scenes',2,'diagram'] for e in errors)
     assert any('Substantial narration required' in e['message'] for e in errors)
@@ -247,7 +247,7 @@ def test_trivial_integer_json_format_normalizes_without_changing_math():
 
 @pytest.mark.asyncio
 async def test_malformed_repair_identifier_gets_bounded_retry(monkeypatch):
-    value=board();value['scenes'][0]['heading']='x'*66
+    value=board();value['scenes'][0]['heading']=''
     bad={'repairs':[{'scene_id':[],'field':'heading','value':'Equal parts'}]}
     good={'repairs':[{'scene_id':'0','field':'heading','value':'Equal parts'}]}
     provider=AsyncMock(side_effect=[json.dumps(bad),json.dumps(good)]);monkeypatch.setattr(scripts,'generate_llm_completion',provider)

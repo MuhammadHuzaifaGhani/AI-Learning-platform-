@@ -78,7 +78,7 @@ def narration_patch(value=None):
 
 def short_board():
     value=board()
-    for scene in value['scenes']:scene['narration']=' '.join(['teach']*44)
+    for scene in value['scenes']:scene['narration']=' '.join(['teach']*40)
     return value
 
 @pytest.mark.asyncio
@@ -89,14 +89,14 @@ async def test_script_repairs_short_provider_response_before_tts(monkeypatch):
     validate_storyboard(result,require_visuals=True)
     assert provider.await_count==2 and retained.await_count==2
     prompt=provider.call_args.kwargs['user_prompt']
-    assert 'Authoritative AI lesson context' in prompt and '352' in prompt and 'Substantial narration required' in prompt
+    assert 'Authoritative AI lesson context' in prompt and '320' in prompt and 'Substantial narration required' in prompt
 
 @pytest.mark.asyncio
 async def test_script_retry_repairs_saved_candidate(monkeypatch):
     provider=AsyncMock(return_value=json.dumps(narration_patch()));monkeypatch.setattr(scripts,'generate_llm_completion',provider)
     result=await scripts.generate_validated_storyboard('Grounded curriculum',short_board())
     assert provider.await_count==1 and result==board()
-    assert '352' in provider.call_args.kwargs['user_prompt']
+    assert '320' in provider.call_args.kwargs['user_prompt']
 
 @pytest.mark.asyncio
 async def test_script_reuses_valid_candidate_without_provider_call(monkeypatch):
@@ -129,7 +129,7 @@ def test_narration_repair_preserves_curriculum_visuals_and_original_draft():
     draft=short_board();repaired=scripts.apply_narration_repair(draft,narration_patch())
     assert repaired['lesson_plan']==draft['lesson_plan']
     assert repaired['scenes'][0]['diagram']==draft['scenes'][0]['diagram']
-    assert len(draft['scenes'][0]['narration'].split())==44
+    assert len(draft['scenes'][0]['narration'].split())==40
     validate_storyboard(repaired,require_visuals=True)
 
 @pytest.mark.asyncio

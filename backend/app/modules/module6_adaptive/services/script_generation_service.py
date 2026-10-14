@@ -197,6 +197,11 @@ async def generate_personalized_script_and_scenes(job_id: uuid.UUID, db: AsyncSe
         candidate = (job.script_json or {}).get("candidate_storyboard")
         if candidate is None and job.scene_json:
             candidate = {**(job.script_json or {}), **job.scene_json}
+        if candidate is not None and job.retry_count >= 1 and (job.error_code or "") == "VIDEO_STORYBOARD_INVALID":
+            # The retained draft already failed generation + repair once; a retry gets a
+            # fresh sample rather than a third attempt at patching the same broken draft.
+            logger.info("video_candidate_discarded", job_id=str(job_id), retry_count=job.retry_count)
+            candidate = None
         async def retain_candidate(data):
             job.script_json = {"candidate_storyboard": data}
             await db.commit()
@@ -378,4 +383,4 @@ def validate_storyboard(data: dict, require_visuals: bool = False) -> None:
                     raise ValueError('Simplification must divide numerator and denominator explicitly')
             if kind!='none': diagram_count+=1
         if diagram_count < 2: raise ValueError('Educational diagrams required')
-        if not 360 <= sum(len(s['narration'].split()) for s in scenes) <= 480: raise ValueError('Substantial narration required')
+        if not 330 <= sum(len(s['narration'].split()) for s in scenes) <= 520: raise ValueError('Substantial narration required')

@@ -466,7 +466,10 @@ async function renderTemplate(
     const place = teacher.kind === "clip" ? teacher.set.place : { left: LAYOUT.teacher.left, bottom: LAYOUT.teacher.bottom, height: LAYOUT.teacher.height };
     const tx = Math.round(place.left * scale);
     const ty = Math.round((payload.video_config.height - place.bottom - place.height) * scale);
-    const args = ["-y", "-hide_banner", "-loglevel", "error", "-filter_threads", String(Math.min(4, containerCpuCount())),
+    // -filter_complex_threads (not -filter_threads, which only covers simple graphs): every
+    // format conversion in the ~70-input graph allocates this many worker threads, and the
+    // default (host core count) exhausts a container's thread limit (EAGAIN at auto_scale_N).
+    const args = ["-y", "-hide_banner", "-loglevel", "error", "-filter_complex_threads", String(Math.min(2, containerCpuCount())),
       "-framerate", String(fps), "-start_number", "0", "-i", seqPattern];
     const FADE = 0.2;
     let teacherFilter: string;

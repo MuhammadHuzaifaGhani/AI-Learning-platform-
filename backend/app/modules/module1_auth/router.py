@@ -27,6 +27,7 @@ from app.modules.module1_auth.schemas import (
     CreateTeacherRequest,
     ForgotPasswordRequest,
     LoginRequest,
+    RefreshRequest,
     RefreshTokenResponse,
     RegisterRequest,
     ResetPasswordRequest,
@@ -123,11 +124,12 @@ async def login(
 
     return TokenResponse(
         access_token=access_token,
+        refresh_token=raw_refresh,
         expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         user=UserInTokenResponse(
             id=user.id,
             email=user.email,
-        grade=user.grade,
+            grade=user.grade,
             first_name=user.first_name,
             last_name=user.last_name,
             roles=roles,
@@ -138,27 +140,29 @@ async def login(
 @router.post(
     "/auth/refresh",
     response_model=RefreshTokenResponse,
-    summary="Refresh access token using refresh token cookie",
+    summary="Refresh access token using refresh token cookie or request body",
     tags=["Authentication"],
 )
 async def refresh(
     response: Response,
+    body: RefreshRequest | None = None,
     db: AsyncSession = Depends(get_db),
     redis: Redis = Depends(get_redis),
     refresh_token: str | None = Cookie(default=None),
 ):
     """
-    Issue a new access token using the HttpOnly refresh token cookie.
+    Issue a new access token using the HttpOnly refresh token cookie or JSON fallback.
     Old refresh token is revoked (rotation prevents replay attacks).
     """
-    if not refresh_token:
+    token_to_use = (body.refresh_token if body and body.refresh_token else None) or refresh_token
+    if not token_to_use:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Refresh token not found.")
 
     new_access, new_refresh = await auth_service.refresh_token(
         db=db,
         redis=redis,
-        raw_refresh_token=refresh_token,
+        raw_refresh_token=token_to_use,
     )
 
     response.set_cookie(
@@ -173,6 +177,7 @@ async def refresh(
 
     return RefreshTokenResponse(
         access_token=new_access,
+        refresh_token=new_refresh,
         expires_in=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
 

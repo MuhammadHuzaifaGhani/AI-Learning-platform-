@@ -7,22 +7,28 @@
  */
 
 let inMemoryAccessToken: string | null = null;
-const TOKEN_KEY = 'elarion_access_token';
+let inMemoryRefreshToken: string | null = null;
+const ACCESS_TOKEN_KEY = 'elarion_access_token';
+const REFRESH_TOKEN_KEY = 'elarion_refresh_token';
 
-export function saveAuthSession(token: string): void {
-  inMemoryAccessToken = token;
+export function saveAuthSession(accessToken: string, refreshToken?: string | null): void {
+  inMemoryAccessToken = accessToken;
+  if (refreshToken) inMemoryRefreshToken = refreshToken;
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(TOKEN_KEY, token);
+      localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+      if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     } catch {}
   }
 }
 
 export function clearAuthSession(): void {
   inMemoryAccessToken = null;
+  inMemoryRefreshToken = null;
   if (typeof window !== 'undefined') {
     try {
-      localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(ACCESS_TOKEN_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
     } catch {}
   }
 }
@@ -31,9 +37,23 @@ export function getStoredAccessToken(): string | null {
   if (inMemoryAccessToken) return inMemoryAccessToken;
   if (typeof window !== 'undefined') {
     try {
-      const stored = localStorage.getItem(TOKEN_KEY);
+      const stored = localStorage.getItem(ACCESS_TOKEN_KEY);
       if (stored) {
         inMemoryAccessToken = stored;
+        return stored;
+      }
+    } catch {}
+  }
+  return null;
+}
+
+export function getStoredRefreshToken(): string | null {
+  if (inMemoryRefreshToken) return inMemoryRefreshToken;
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem(REFRESH_TOKEN_KEY);
+      if (stored) {
+        inMemoryRefreshToken = stored;
         return stored;
       }
     } catch {}

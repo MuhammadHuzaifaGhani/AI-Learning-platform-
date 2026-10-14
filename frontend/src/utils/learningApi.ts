@@ -149,9 +149,11 @@ function challengeFor(courseId: string): ChallengeQuestion[] {
 
 /** Summary-only Dashboard cards retain the existing Course display interface. */
 export function mapDashboardCourses(dashboard: BackendDashboard, grade: Grade): Course[] {
-  return dashboard.course_cards.filter(c => Number(c.grade) === Number(grade)).map(card => ({
+  const cards = (dashboard.course_cards || []).filter(c => !c.grade || Number(c.grade) === Number(grade));
+  const finalCards = cards.length > 0 ? cards : (dashboard.course_cards || []);
+  return finalCards.map(card => ({
     ...mapBackendCourseToFrontendCourse(card),
-    lessons: card.lessons.map(l => ({id:l.id, title:l.title, minutes:l.minutes, sequence_order:l.sequence_order})),
+    lessons: (card.lessons || []).map(l => ({id:l.id, title:l.title, minutes:l.minutes, sequence_order:l.sequence_order})),
   }));
 }
 

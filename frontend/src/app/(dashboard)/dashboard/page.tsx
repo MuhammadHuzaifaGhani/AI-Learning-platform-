@@ -35,9 +35,12 @@ export default function Home() {
       if (lesson.completed) savedLessons[lesson.id] = {status:'completed', progress:100};
     }
   }
-  const current = activeCourses[0];
+  const current = activeCourses.find(c => {
+    const prog = getCourseProgress(c, savedLessons);
+    return prog.nextLesson !== null;
+  }) || activeCourses[0];
   const currentProgress = current ? getCourseProgress(current, savedLessons) : null;
-  const others = activeCourses.slice(1);
+  const others = activeCourses.filter(c => c.id !== current?.id);
 
 
   const getCourseHref = (courseId: string) => {

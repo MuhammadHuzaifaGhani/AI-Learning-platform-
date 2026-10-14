@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) return null;
       const data = await res.json();
       if (!data.access_token) return null;
-      saveAuthSession(data.access_token);
+      saveAuthSession(data.access_token, data.refresh_token);
       const me = await fetchWithAuth('/users/me');
       if (!me.ok) { clearAuthSession(); return null; }
       const identity = backendUser(await me.json());

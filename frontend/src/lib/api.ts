@@ -1,15 +1,21 @@
-import { getStoredAccessToken, saveAuthSession } from './auth-storage';
+import { getStoredAccessToken, getStoredRefreshToken, saveAuthSession } from './auth-storage';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
 let refreshRequest: Promise<string | null> | null = null;
 
 async function refreshToken(): Promise<string | null> {
   try {
-    const res = await fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+    const storedRefresh = getStoredRefreshToken();
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(storedRefresh ? { refresh_token: storedRefresh } : {})
+    });
     if (!res.ok) return null;
     const data = await res.json();
     if (!data.access_token) return null;
-    saveAuthSession(data.access_token);
+    saveAuthSession(data.access_token, data.refresh_token);
     return data.access_token;
   } catch { return null; }
 }

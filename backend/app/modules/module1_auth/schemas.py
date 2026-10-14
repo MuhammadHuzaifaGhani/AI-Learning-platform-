@@ -84,8 +84,8 @@ class LoginRequest(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    """POST /api/v1/auth/refresh — token comes from HttpOnly cookie, not body."""
-    pass
+    """POST /api/v1/auth/refresh — token comes from HttpOnly cookie or optional request body fallback."""
+    refresh_token: str | None = None
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -141,11 +141,10 @@ class UserInTokenResponse(BaseModel):
 class TokenResponse(BaseModel):
     """
     POST /api/v1/auth/login response.
-
-    Note: refresh_token is NOT in this response — it is set as an HttpOnly cookie.
-    Reason: Cookies are inaccessible to JavaScript (XSS protection).
+    Includes access_token, expires_in, and optional refresh_token for clients where cross-origin cookies are restricted.
     """
     access_token: str
+    refresh_token: str | None = None
     token_type: str = "Bearer"
     expires_in: int  # Seconds
     user: UserInTokenResponse
@@ -154,6 +153,7 @@ class TokenResponse(BaseModel):
 class RefreshTokenResponse(BaseModel):
     """POST /api/v1/auth/refresh response."""
     access_token: str
+    refresh_token: str | None = None
     token_type: str = "Bearer"
     expires_in: int
 

@@ -26,26 +26,34 @@ export function ContinueCard({ course, progress }: {course: Course;progress: Cou
         <h2 id="continue-title" className="mt-3 text-4xl font-black tracking-tight text-ink sm:text-5xl">
           {course.title}
         </h2>
-        {nextLesson &&
-        <p className="mt-2 text-lg font-bold text-ink-soft">
+        {nextLesson ? (
+          <p className="mt-2 text-lg font-bold text-ink-soft">
             Lesson {progress.nextLessonNumber}: <span className="text-ink">{nextLesson.title}</span>
           </p>
-        }
+        ) : (
+          <p className="mt-2 text-lg font-bold text-ink-soft">
+            🎉 <span className="text-ink">All {progress.total} lessons complete! Great job!</span>
+          </p>
+        )}
 
         <div className="mt-auto pt-8">
           <div className="mb-2 flex items-center justify-between text-sm font-extrabold">
-            <span className="text-ink-soft">Lesson progress</span>
-            <span className="text-ink">{progress.nextLessonProgress}%</span>
+            <span className="text-ink-soft">{nextLesson ? 'Lesson progress' : 'Course completed'}</span>
+            <span className="text-ink">{nextLesson ? progress.nextLessonProgress : 100}%</span>
           </div>
-          <ProgressBar value={progress.nextLessonProgress} barClassName={s.solid} trackClassName="bg-white" label={`${course.title} lesson progress`} />
+          <ProgressBar value={nextLesson ? progress.nextLessonProgress : 100} barClassName={s.solid} trackClassName="bg-white" label={`${course.title} lesson progress`} />
           <p className="mt-2 text-sm font-bold text-ink-muted">
             {progress.completed} of {progress.total} lessons complete
           </p>
-          {nextLesson &&
-          <ButtonLink href={`/dashboard/learn/${course.id}/${nextLesson.id}`} size="lg" className="mt-6">
+          {nextLesson ? (
+            <ButtonLink href={`/dashboard/learn/${course.id}/${nextLesson.id}`} size="lg" className="mt-6">
               Continue <ArrowRightIcon className="h-5 w-5" aria-hidden="true" />
             </ButtonLink>
-          }
+          ) : (
+            <ButtonLink href={`/dashboard/courses/${course.id}`} size="lg" className="mt-6" variant="secondary">
+              Review Course <ArrowRightIcon className="h-5 w-5" aria-hidden="true" />
+            </ButtonLink>
+          )}
         </div>
       </div>
       <img src={course.image} alt="" className="order-first h-52 w-full object-cover sm:order-none sm:h-full" />

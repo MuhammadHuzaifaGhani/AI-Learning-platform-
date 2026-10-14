@@ -86,8 +86,8 @@ class Settings(BaseSettings):
     JWT_PRIVATE_KEY: str = ""
     JWT_PUBLIC_KEY: str = ""
 
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
-    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 43200  # 30 days — ensures young learners are never interrupted mid-study
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 90  # 90 days rolling refresh
     JWT_ALGORITHM: str = "RS256"
 
     @property

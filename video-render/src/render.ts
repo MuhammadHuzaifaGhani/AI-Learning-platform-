@@ -488,7 +488,9 @@ async function renderTemplate(
       audioBase = 1 + segs.length * 2;
       const chain = (which: 0 | 1, fmt: string, out: string) => {
         const parts: string[] = [];
-        segs.forEach((_, i) => parts.push(`[${1 + i * 2 + which}:v]fps=${fps},setpts=PTS-STARTPTS,format=${fmt}[s${which}_${i}]`));
+        // fps must be the LAST filter before xfade: FFmpeg 7 auto-inserts a format converter
+        // after `format` and that converter loses the frame rate xfade requires ("1/0 is invalid").
+        segs.forEach((_, i) => parts.push(`[${1 + i * 2 + which}:v]setpts=PTS-STARTPTS,format=${fmt},fps=${fps}[s${which}_${i}]`));
         if (segs.length === 1) { parts.push(`[s${which}_0]copy[${out}]`); return parts.join(";"); }
         let prev = `s${which}_0`, offset = 0;
         for (let i = 1; i < segs.length; i++) {
@@ -499,7 +501,7 @@ async function renderTemplate(
         }
         return parts.join(";");
       };
-      teacherFilter = `${chain(0, "yuv420p", "tcol")};${chain(1, "yuv420p", "talp")};[talp]format=gray[ta];[tcol]format=yuv444p[tc];[tc][ta]alphamerge,format=yuva420p[teacher]`;
+      teacherFilter = `${chain(0, "yuv444p", "tcol")};${chain(1, "gray", "talp")};[talp]format=gray[ta];[tcol]format=yuv444p[tc];[tc][ta]alphamerge,format=yuva420p[teacher]`;
     } else {
       args.push("-stream_loop", "-1", "-i", teacher.movie);
       audioBase = 2;

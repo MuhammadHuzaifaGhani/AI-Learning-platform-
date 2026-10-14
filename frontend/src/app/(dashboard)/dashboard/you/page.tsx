@@ -10,7 +10,7 @@ import { ProgressBar } from '@/components/shared/ProgressBar';
 import { useAuth } from '@/contexts/AuthContext';
 import { useProgress } from '@/contexts/ProgressContext';
 import { studentAvatar } from '@/data/illustrations';
-import { badges, profileStats, recentActivity, BadgeIcon } from '@/data/profile';
+import { badges, profileStats, BadgeIcon } from '@/data/profile';
 import { learningApi } from '@/utils/learningApi';
 import type { BackendDashboard, BackendCourseProgress } from '@/types/backend';
 import type { Grade } from '@/types';
@@ -37,18 +37,22 @@ export default function Profile() {
   const grade = (user?.grade ?? 5) as Grade;
 
   const [dashboard, setDashboard] = useState<BackendDashboard | null>(null);
+  const [realActivity, setRealActivity] = useState<{ id: string; lesson_title: string; course_title: string; course_slug: string; completed_at: string | null; xp: number }[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    learningApi.getStudentDashboard()
-      .then((data) => {
-        if (active) setDashboard(data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    Promise.all([
+      learningApi.getStudentDashboard().catch(() => null),
+      learningApi.getRecentActivity().catch(() => []),
+    ]).then(([dashData, actData]) => {
+      if (active) {
+        if (dashData) setDashboard(dashData);
+        if (actData) setRealActivity(actData);
+      }
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
 
     return () => { active = false; };
   }, [user?.id]);
@@ -232,20 +236,39 @@ export default function Profile() {
 
       <section aria-labelledby="history-title">
         <h2 id="history-title" className="text-2xl font-black text-ink">Recent activity</h2>
-        <ul className="mt-4 divide-y divide-line">
-          {recentActivity.map((a) => (
-            <li key={a.id} className="flex items-center gap-4 py-4">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand" aria-hidden="true">
-                <ZapIcon className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-extrabold text-ink">{a.text}</p>
-                <p className="text-sm text-ink-muted">{a.time}</p>
-              </div>
-              <span className="shrink-0 text-sm font-black text-brand-500">+{a.xp} XP</span>
-            </li>
-          ))}
-        </ul>
+        {realActivity.length > 0 ? (
+          <ul className="mt-4 divide-y divide-line">
+            {realActivity.map((a) => {
+              const formattedDate = a.completed_at
+                ? new Date(a.completed_at).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })
+                : 'Recently';
+              return (
+                <li key={a.id} className="flex items-center gap-4 py-4">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand/10 text-brand" aria-hidden="true">
+                    <ZapIcon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-extrabold text-ink">{a.lesson_title}</p>
+                    <p className="text-sm text-ink-muted">
+                      {a.course_title} · {formattedDate}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-black text-brand-500">+{a.xp} XP</span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <div className="mt-4 rounded-3xl border-2 border-dashed border-line p-6 text-center">
+            <p className="text-base font-bold text-ink-soft">No completed lessons yet.</p>
+            <p className="mt-1 text-sm text-ink-muted">Start learning from any of your enrolled courses to earn XP!</p>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -24,6 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.modules.module4_experience.schemas import (
+    ChatRequest,
+    ChatResponse,
     CompleteLessonRequest,
     CompleteLessonResponse,
     CourseProgressSummary,
@@ -40,7 +42,7 @@ from app.modules.module4_experience.services import (
     progress_service,
     sse_service,
 )
-from app.shared.dependencies import get_current_user, require_any_role
+from app.shared.dependencies import get_current_user, get_optional_current_user, require_any_role
 from app.shared.exceptions import AuthorizationError
 
 router = APIRouter(tags=["Student Experience & Dashboard"])
@@ -203,6 +205,51 @@ async def get_completed_lessons(
         )
     )
     return [row[0] for row in result.all()]
+
+
+@router.get(
+    "/students/me/activity",
+    summary="Get real student recent learning activity",
+)
+async def get_recent_activity(
+    current_user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not current_user.has_role("Student"):
+        return []
+    from sqlalchemy import select
+    from app.modules.module4_experience.models import StudentProgress
+    from app.modules.module2_content.models import Lesson, CourseModule, Course
+    result = await db.execute(
+        select(
+            StudentProgress.lesson_id,
+            Lesson.title.label("lesson_title"),
+            Course.title.label("course_title"),
+            Course.slug.label("course_slug"),
+            StudentProgress.completed_at,
+        )
+        .join(Lesson, Lesson.id == StudentProgress.lesson_id)
+        .join(CourseModule, CourseModule.id == Lesson.module_id)
+        .join(Course, Course.id == CourseModule.course_id)
+        .where(
+            StudentProgress.student_id == current_user.id,
+            StudentProgress.completed == True,
+        )
+        .order_by(StudentProgress.completed_at.desc())
+        .limit(10)
+    )
+    rows = result.all()
+    activity = []
+    for r in rows:
+        activity.append({
+            "id": str(r.lesson_id),
+            "lesson_title": r.lesson_title,
+            "course_title": r.course_title,
+            "course_slug": r.course_slug,
+            "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+            "xp": 50,
+        })
+    return activity
 
 
 @router.get(
@@ -397,3 +444,74 @@ async def unenroll_course(
         student_id=current_user.id,
         course_id=course_id,
     )
+
+
+# =============================================================================
+# Elo AI Learning Buddy Chatbot (LLM-powered)
+# =============================================================================
+
+@router.post(
+    "/students/chat",
+    response_model=ChatResponse,
+    summary="Real LLM chat with Elo, the student's AI learning buddy",
+    tags=["AI Assistant"],
+)
+async def chat_with_elo(
+    payload: ChatRequest,
+    current_user=Depends(get_optional_current_user),
+):
+    """
+    Real AI chat endpoint powered by OpenAI / Groq / Anthropic LLM.
+    Adapts answers dynamically to the student's grade level (1-5),
+    providing warm, encouraging, engaging explanations just like ChatGPT/Claude.
+    """
+    from app.shared.ai_client import generate_llm_completion
+
+    student_name = payload.student_name
+    if not student_name and current_user:
+        student_name = getattr(current_user, "name", None) or getattr(current_user, "full_name", None)
+    if not student_name:
+        student_name = "Learner"
+
+    grade = payload.grade or 5
+
+    system_prompt = (
+        f"You are Elo, a warm, super encouraging, friendly AI study buddy and learning tutor for an elementary/middle school student. "
+        f"The student's name is '{student_name}', and they are in Grade {grade}. "
+        f"CRITICAL INSTRUCTIONS:\n"
+        f"1. Always tailor your vocabulary, examples, and tone specifically for a Grade {grade} student.\n"
+        f"2. Be concise (2-4 short sentences or bullet points unless they ask for a story or deep explanation).\n"
+        f"3. Use cheerful emojis, clear real-world analogies (like toys, animals, food, or video games), and an enthusiastic tone.\n"
+        f"4. If they ask about concepts (e.g. AI, machine learning, science, fractions, planets), answer clearly and directly with a fun example.\n"
+        f"5. End with a light, engaging question or prompt to keep them curious.\n"
+        f"6. Never say you are an AI developed by OpenAI; you are Elo, their learning buddy!"
+    )
+
+    # Build prompt with recent conversation history if provided
+    prompt_lines = []
+    if payload.history:
+        for item in payload.history[-6:]:
+            role_label = student_name if item.role == "user" else "Elo"
+            prompt_lines.append(f"{role_label}: {item.content}")
+    prompt_lines.append(f"{student_name}: {payload.message}")
+    prompt_lines.append("Elo:")
+    user_prompt = "\n".join(prompt_lines)
+
+    try:
+        reply_text = await generate_llm_completion(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=0.7,
+            max_tokens=500,
+            json_mode=False,
+            max_retries=2,
+        )
+        reply = reply_text.strip()
+    except Exception as e:
+        reply = (
+            f"Hey {student_name}! 🌟 I'm thinking super hard about that right now! "
+            f"Could you ask me that again or tell me one more clue about what you want to explore?"
+        )
+
+    return ChatResponse(reply=reply)
+

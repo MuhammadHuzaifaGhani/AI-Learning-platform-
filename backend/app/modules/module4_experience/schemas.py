@@ -140,5 +140,22 @@ class EnrollmentResponse(BaseModel):
     enrolled_at: datetime
     course_title: str | None = None
     course_slug: str | None = None
-
     model_config = ConfigDict(from_attributes=True)
+
+
+# =============================================================================
+# AI Learning Buddy Chat Schemas
+# =============================================================================
+
+class ChatMessagePayload(BaseModel):
+    role: str = Field(description="'user' or 'assistant'")
+    content: str
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1500)
+    student_name: str | None = None
+    grade: int | None = Field(default=5, ge=1, le=12)
+    history: list[ChatMessagePayload] | None = None
+
+class ChatResponse(BaseModel):
+    reply: str

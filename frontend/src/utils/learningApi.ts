@@ -224,6 +224,12 @@ export const learningApi = {
     return res.json();
   },
 
+  async getRecentActivity(): Promise<{ id: string; lesson_title: string; course_title: string; course_slug: string; completed_at: string | null; xp: number }[]> {
+    const res = await fetchWithAuth('/students/me/activity');
+    if (!res.ok) return [];
+    return res.json();
+  },
+
   getChallenge(courseId: string): Promise<{course: Course;questions: ChallengeQuestion[];}> {
     return respond(() => {
       const course = findCourse(courseId);

@@ -16,7 +16,7 @@ const GENERATION_STEPS = [
   { key: 'planning', label: '1. Thinking', desc: 'Finding what to teach', icon: Smile },
   { key: 'scripting', label: '2. Writing', desc: 'Making an easy lesson', icon: Sparkles },
   { key: 'audio', label: '3. Talking', desc: 'Recording the teacher voice', icon: Mic },
-  { key: 'rendering', label: '4. Drawing', desc: 'Making the cartoon & video', icon: Film },
+  { key: 'rendering', label: '4. Creating', desc: 'Making your lesson video', icon: Film },
 ];
 
 function getActiveStepIndex(status: string): number {
@@ -223,7 +223,7 @@ export function PersonalizedVideoPanel({ userId, weaknessId, submissionId, title
                   <Sparkles className="h-5 w-5 animate-pulse" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-ink">Making Your Cartoon Lesson... 🎨</h4>
+                  <h4 className="text-sm font-black text-ink">Making Your Video Lesson... 🎨</h4>
                   <p className="text-xs font-bold text-brand">Almost ready for you to watch!</p>
                 </div>
               </div>

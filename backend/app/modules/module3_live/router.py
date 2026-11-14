@@ -32,6 +32,7 @@ from app.modules.module3_live.schemas import (
 from app.modules.module3_live.services import session_service, webhook_service
 from app.shared.dependencies import get_current_user, require_permission
 from app.shared.exceptions import AuthorizationError
+from app.modules.module3_live.services.video_provider import get_video_provider
 
 router = APIRouter(tags=["Live Online Classes"])
 
@@ -166,13 +167,19 @@ async def join_session(
     """
     session, token = await session_service.join_live_session(db, session_id, current_user)
     is_host = (session.instructor_id == current_user.id) or current_user.has_role("Admin")
+    provider = get_video_provider()
+    if provider.name == "livekit":
+        # Client connects to the LiveKit server URL with the signed token
+        room_url, provider_name = provider.ws_url, "livekit"
+    else:
+        room_url, provider_name = session.room_url or "", session.video_provider or "mock"
     return JoinSessionResponse(
         session_id=session.id,
-        room_url=session.room_url or "",
+        room_url=room_url,
         token=token,
         is_host=is_host,
         user_id=current_user.id,
-        provider=session.video_provider or "mock",
+        provider=provider_name,
     )
 
 

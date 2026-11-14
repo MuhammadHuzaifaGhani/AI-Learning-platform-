@@ -204,11 +204,19 @@ async def join_live_session(
 
     # Generate token from provider
     provider = get_video_provider()
-    token = await provider.generate_token(
-        room_id=session.room_id or str(session.id),
-        user_id=user.id,
-        is_host=is_host
-    )
+    room_id = session.room_id or str(session.id)
+    # Sessions created under another provider (e.g. old mock rooms) get a LiveKit room name
+    if provider.name == "livekit" and (session.video_provider != "livekit" or not session.room_id):
+        room_id = provider.room_name_for(session.id)
+    display_name = " ".join(
+        p for p in (getattr(user, "first_name", "") or "", getattr(user, "last_name", "") or "") if p
+    ).strip() or None
+    if provider.name == "livekit":
+        token = await provider.generate_token(
+            room_id=room_id, user_id=user.id, is_host=is_host, display_name=display_name
+        )
+    else:
+        token = await provider.generate_token(room_id=room_id, user_id=user.id, is_host=is_host)
 
     logger.info("user_joined_live_session", session_id=str(session_id), user_id=str(user.id), is_host=is_host)
     return session, token

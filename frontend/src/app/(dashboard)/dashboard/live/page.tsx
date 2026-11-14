@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { format } from 'date-fns';
 import { BellIcon, BellRingIcon, ClockIcon, UsersIcon, VideoIcon } from 'lucide-react';
@@ -11,7 +12,6 @@ import { useClasses } from '@/contexts/ClassesContext';
 import { subjectImages } from '@/data/illustrations';
 import { courseName, subjectStyles } from '@/utils/subjects';
 import { dateFromOffset, relativeDayLabel, timeToMinutes } from '@/utils/dates';
-import { learningApi } from '@/utils/learningApi';
 import type { LiveClass } from '@/types';
 
 const week = Array.from({ length: 7 }, (_, i) => i);
@@ -23,6 +23,18 @@ export default function Live() {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [reminders, setReminders] = useState<Set<string>>(new Set());
   const [joined, setJoined] = useState<string | null>(null);
+  const router = useRouter();
+
+  // Backend sessions open the in-app live classroom; local demo classes (lc-*) have no room.
+  const enterClass = (c: LiveClass) => {
+    if (c.id.startsWith('lc-')) {
+      toast('This is a demo class — it has no live room yet.');
+      return;
+    }
+    setJoined(c.id);
+    toast.success(`Joining ${c.teacher}’s class…`);
+    router.push(`/dashboard/live/${c.id}`);
+  };
 
   const nowMinutes = useMemo(() => {
     const d = new Date();
@@ -92,21 +104,10 @@ export default function Live() {
               <Button
               size="lg"
               variant={joined === liveNow.id ? 'secondary' : 'primary'}
-              onClick={async () => {
-                setJoined(liveNow.id);
-                try {
-                  const joinData = await learningApi.joinLiveSession(liveNow.id);
-                  if (joinData?.room_url) {
-                    window.open(joinData.room_url, '_blank');
-                  }
-                } catch {
-                  // If running local mock class
-                }
-                toast.success(`Joining ${liveNow.teacher}’s class…`);
-              }}>
+              onClick={() => enterClass(liveNow)}>
               
                 <VideoIcon className="h-5 w-5" aria-hidden="true" />
-                {joined === liveNow.id ? 'Joined' : 'Join class'}
+                {joined === liveNow.id ? 'Joining…' : 'Join class'}
               </Button>
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-ink-soft">
                 <UsersIcon className="h-4 w-4" aria-hidden="true" /> {liveNow.attendees} classmates here
@@ -183,9 +184,7 @@ export default function Live() {
                           <Button
                             size="sm"
                             variant="primary"
-                            onClick={() => {
-                              toast.success(`Entering ${c.teacher}’s live session…`);
-                            }}
+                            onClick={() => enterClass(c)}
                           >
                             <VideoIcon className="h-4 w-4 mr-1" />
                             Join class

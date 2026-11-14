@@ -229,12 +229,18 @@ class Settings(BaseSettings):
     #   All providers require: create_room(), get_token(room_id, user_id).
     #   Implement as Strategy pattern — swap provider = change one env var.
     # -------------------------------------------------------------------------
-    VIDEO_PROVIDER: str = "mock"  # mock | zoom | agora | daily
+    VIDEO_PROVIDER: str = "mock"  # mock | livekit | zoom | agora | daily
     ZOOM_API_KEY: str = ""
     ZOOM_API_SECRET: str = ""
     AGORA_APP_ID: str = ""
     AGORA_APP_CERTIFICATE: str = ""
     DAILY_API_KEY: str = ""
+    # LiveKit (live AI classroom) — VIDEO_PROVIDER=livekit
+    LIVEKIT_URL: str = ""  # wss://<project>.livekit.cloud
+    LIVEKIT_API_KEY: str = ""
+    LIVEKIT_API_SECRET: str = ""
+    LIVEKIT_TOKEN_TTL_SECONDS: int = 4 * 60 * 60  # 4h — covers a full class plus reconnects
+    LIVEKIT_EMPTY_TIMEOUT_SECONDS: int = 10 * 60  # close an empty room after 10 min
     WEBHOOK_SECRET: str = "elarion_default_webhook_secret_key"
 
     # -------------------------------------------------------------------------

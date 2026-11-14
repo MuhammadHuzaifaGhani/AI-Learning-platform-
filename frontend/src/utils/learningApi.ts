@@ -324,7 +324,7 @@ export const learningApi = {
     return res.json();
   },
 
-  async joinLiveSession(sessionId: string): Promise<{room_url: string;token: string;is_host: boolean}> {
+  async joinLiveSession(sessionId: string): Promise<{room_url: string;token: string;is_host: boolean;provider?: string}> {
     const res = await fetchWithAuth(`/live-sessions/${sessionId}/join`, {
       method: 'POST',
     });

@@ -328,7 +328,15 @@ export const learningApi = {
     const res = await fetchWithAuth(`/live-sessions/${sessionId}/join`, {
       method: 'POST',
     });
-    if (!res.ok) throw new Error('Failed to join live session');
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const body = await res.json();
+        detail = body?.message || body?.detail || body?.code || '';
+        if (typeof detail !== 'string') detail = JSON.stringify(detail);
+      } catch {}
+      throw new Error(`HTTP ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
     return res.json();
   },
 

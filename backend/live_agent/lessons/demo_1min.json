@@ -1,0 +1,27 @@
+{
+  "topic": "Introduction to Fractions (1-minute demo)",
+  "grade": 5,
+  "objectives": [
+    "Understand that a fraction is a part of a whole",
+    "Read the fraction 1/4"
+  ],
+  "rules": [
+    "Speak simply, like a friendly grade 5 teacher",
+    "Keep every answer short: this is a 1-minute demo class"
+  ],
+  "script": [
+    {"type": "say", "board": [{"clear": true}, {"heading": "Today: Fractions"}],
+     "text": "Hello everyone, and welcome to class! I'm {teacher}. Today we will learn what a fraction is."},
+    {"type": "say", "board": [{"bullet": "A fraction = part of a whole"}],
+     "text": "A fraction is a part of a whole thing."},
+    {"type": "say", "board": [{"fraction": [1, 4], "shape": "pie", "label": "1 slice = 1/4"}],
+     "text": "Imagine a pizza cut into four equal slices. One slice is one quarter of the pizza."},
+    {"type": "checkpoint",
+     "question": "If you eat 1 slice of a pizza cut into 4 equal slices, what fraction did you eat?",
+     "answer": "1/4, one quarter",
+     "reveal": "The answer is one quarter, written as 1 over 4."},
+    {"type": "say", "board": [{"clear": true}, {"heading": "Remember"}, {"bullet": "Fraction = part of a whole"}],
+     "text": "Great job! Remember, a fraction is a part of a whole. See you in the next class. Goodbye!"},
+    {"type": "end"}
+  ]
+}

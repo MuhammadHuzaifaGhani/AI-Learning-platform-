@@ -15,16 +15,20 @@ const ClassesContext = createContext<ClassesContextValue | null>(null);
 const STORAGE_KEY = 'elarion-live-classes-v2';
 
 export function ClassesProvider({ children }: {children: React.ReactNode;}) {
-  const [classes, setClasses] = useState<LiveClass[]>(() => {
+  // Start empty on both server and client (avoids a hydration mismatch),
+  // then load the saved list from localStorage after mount.
+  const [classes, setClasses] = useState<LiveClass[]>([]);
+
+  useEffect(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed: LiveClass[] = JSON.parse(saved);
-        return parsed.filter((c) => !c.id.startsWith('lc-g'));
+        const local = parsed.filter((c) => !c.id.startsWith('lc-g'));
+        setClasses((prev) => [...prev, ...local.filter((l) => !prev.some((p) => p.id === l.id))]);
       }
     } catch {}
-    return [];
-  });
+  }, []);
 
   // Sync with backend live sessions
   useEffect(() => {

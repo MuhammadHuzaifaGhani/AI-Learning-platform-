@@ -27,8 +27,10 @@ export async function fetchWithAuth(path: string, options: RequestInit = {}): Pr
     if (!(options.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     return fetch(`${API_BASE}${path}`, { ...options, headers, credentials: options.credentials || 'include' });
   };
-  let response = await request(getStoredAccessToken());
-  if (response.status === 401) {
+  const stored = getStoredAccessToken();
+  let response = await request(stored);
+  // 401 = expired token; 403 without any token = "Not authenticated" (FastAPI HTTPBearer) -> try a refresh too
+  if (response.status === 401 || (response.status === 403 && !stored)) {
     if (!refreshRequest) refreshRequest = refreshToken().finally(() => { refreshRequest = null; });
     const token = await refreshRequest;
     if (token) response = await request(token);

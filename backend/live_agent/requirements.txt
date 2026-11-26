@@ -1,0 +1,8 @@
+# AI teacher agent — install in its OWN venv (separate from the API venv)
+#   cd backend
+#   python -m venv agent-venv
+#   .\agent-venv\Scripts\Activate.ps1
+#   pip install -r live_agent/requirements.txt
+livekit-agents[openai,liveavatar]>=1.8,<2
+python-dotenv>=1.0
+websockets>=13  # only for live_agent/check_realtime.py

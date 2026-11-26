@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+// Server-side call: a relative NEXT_PUBLIC_API_URL ("/api/v1", used for the public demo link)
+// must be turned into the backend's real address.
+const PUBLIC_API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+const BACKEND_URL = PUBLIC_API.startsWith('/')
+  ? `${process.env.BACKEND_ORIGIN || 'http://localhost:8000'}${PUBLIC_API}`
+  : PUBLIC_API;
 
 export async function POST(req: NextRequest) {
   try {

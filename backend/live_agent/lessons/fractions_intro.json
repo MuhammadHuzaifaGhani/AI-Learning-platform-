@@ -1,0 +1,151 @@
+{
+  "topic": "Introduction to Fractions",
+  "grade": 5,
+  "objectives": [
+    "Understand that a fraction is a part of a whole",
+    "Name the numerator and the denominator",
+    "Read simple fractions like 1/4 and 3/4"
+  ],
+  "rules": [
+    "Speak simply, like a friendly grade 5 teacher",
+    "Answer every question about this lesson fully at checkpoints and in the final Q&A"
+  ],
+  "script": [
+    {
+      "type": "say",
+      "board": [
+        {
+          "clear": true
+        },
+        {
+          "heading": "Today: Fractions"
+        }
+      ],
+      "text": "Hello everyone, and welcome to class! I'm {teacher}. Today we are going to learn about fractions. I will stop for questions after each part, so raise your hand or tap Ask whenever you have one."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "clear": true
+        },
+        {
+          "heading": "1. What is a fraction?"
+        }
+      ],
+      "text": "Let's start with a simple question. What is a fraction?"
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "bullet": "A fraction = part of a whole"
+        }
+      ],
+      "text": "A fraction is a part of a whole thing."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "fraction": [
+            1,
+            4
+          ],
+          "shape": "pie",
+          "label": "1 slice = 1/4"
+        }
+      ],
+      "text": "Imagine a pizza. If we cut it into four equal slices, each slice is one quarter of the pizza."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "bullet": "The parts must be EQUAL"
+        }
+      ],
+      "text": "The most important word is equal. All the parts must be the same size."
+    },
+    {
+      "type": "checkpoint",
+      "question": "If a pizza is cut into 4 equal slices and you eat 1 slice, what fraction of the pizza did you eat?",
+      "answer": "1/4, one quarter",
+      "reveal": "The answer is one quarter, written as 1 over 4, because you ate 1 of the 4 equal slices."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "clear": true
+        },
+        {
+          "heading": "2. Top and bottom numbers"
+        }
+      ],
+      "text": "Now, every fraction has two numbers, one on top and one at the bottom."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "bullet": "Bottom = denominator (total equal parts)"
+        }
+      ],
+      "text": "The bottom number is the denominator. It tells us how many equal parts the whole is cut into."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "bullet": "Top = numerator (parts we take)"
+        }
+      ],
+      "text": "The top number is the numerator. It tells us how many of those parts we take."
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "fraction": [
+            3,
+            4
+          ],
+          "shape": "bar",
+          "label": "3/4"
+        }
+      ],
+      "text": "So in three quarters, the whole is cut into four equal parts, and we take three of them."
+    },
+    {
+      "type": "checkpoint",
+      "question": "In the fraction 2/5, which number is the denominator?",
+      "answer": "5, because the bottom number is the denominator",
+      "reveal": "The denominator is 5. It is the bottom number, and it tells us the whole is cut into 5 equal parts."
+    },
+    {
+      "type": "final_qa"
+    },
+    {
+      "type": "say",
+      "board": [
+        {
+          "clear": true
+        },
+        {
+          "heading": "Remember"
+        },
+        {
+          "bullet": "Fraction = part of a whole"
+        },
+        {
+          "bullet": "Bottom = denominator, Top = numerator"
+        }
+      ],
+      "text": "Great work today, everyone! Remember, a fraction is a part of a whole. The bottom number is the denominator, and the top number is the numerator. See you in the next class. Goodbye!"
+    },
+    {
+      "type": "end"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+# =============================================================================
+# ELARION Live Classroom — AI Teacher Agent (Railway service)
+# =============================================================================
+# Joins every LiveKit class room, teaches the lesson (OpenAI Realtime), drives the
+# chalkboard and the HeyGen LiveAvatar. Needs no database and no inbound traffic.
+#
+# Railway service settings:
+#   Root directory : backend
+#   Dockerfile path: Dockerfile.teacher_agent
+#   Variables      : LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, OPENAI_API_KEY,
+#                    LIVEAVATAR_API_KEY, LIVEAVATAR_AVATAR_ID, TEACHER_NAME,
+#                    OPENAI_REALTIME_MODEL, LESSON_FILE (optional)
+# =============================================================================
+
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN useradd --create-home --shell /bin/bash elarion
+USER elarion
+WORKDIR /home/elarion/app
+
+COPY --chown=elarion:elarion live_agent/requirements.txt live_agent/requirements.txt
+RUN pip install --user -r live_agent/requirements.txt
+
+COPY --chown=elarion:elarion live_agent ./live_agent
+
+ENV PATH="/home/elarion/.local/bin:${PATH}"
+
+# "start" = production mode (no auto-reload); downloads nothing extra at runtime.
+CMD ["python", "-m", "live_agent.teacher_agent", "start"]

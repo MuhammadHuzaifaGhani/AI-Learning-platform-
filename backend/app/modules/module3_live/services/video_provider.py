@@ -139,8 +139,8 @@ class LiveKitVideoProvider(VideoProvider):
     - Access tokens are HS256 JWTs signed with the LiveKit API secret
       (same format the official SDKs produce), so no extra dependency is needed.
     - Room management goes through LiveKit's Twirp RoomService over HTTPS.
-    - Students can publish mic/camera and data (raise hand, chat);
-      the host (teacher/admin) additionally gets roomAdmin.
+    - Students can publish camera and data (raise hand, typed questions). Their microphone is
+      locked; the AI teacher unlocks it for one student at a time. Host gets roomAdmin.
     """
 
     _ROOM_SERVICE = "/twirp/livekit.RoomService"
@@ -236,6 +236,10 @@ class LiveKitVideoProvider(VideoProvider):
         }
         if is_host:
             grant["roomAdmin"] = True
+        else:
+            # Question policy: no open mics. Students may publish their camera; the AI teacher
+            # unlocks the microphone for one student at a time (checkpoints / final Q&A).
+            grant["canPublishSources"] = ["camera"]
         role = "host" if is_host else "student"
         token = self._sign(
             identity=f"{role}-{user_id}",

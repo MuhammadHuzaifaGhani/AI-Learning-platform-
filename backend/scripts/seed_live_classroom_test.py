@@ -12,6 +12,7 @@ What it does:
      with a LiveKit room (VIDEO_PROVIDER=livekit).
 """
 import asyncio
+import os
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -81,7 +82,8 @@ async def main(email: str) -> None:
     print(f"  Student : {email}")
     print(f"  Course  : {ctitle}")
     print(f"  Class   : {title}  (provider={provider.name}, room={room_id})")
-    print(f"  Open    : http://localhost:3000/dashboard/live/{session_id}")
+    site = (os.getenv("CLASS_SITE_URL") or "http://localhost:3000").rstrip("/")
+    print(f"  Open    : {site}/dashboard/live/{session_id}")
 
 
 if __name__ == "__main__":

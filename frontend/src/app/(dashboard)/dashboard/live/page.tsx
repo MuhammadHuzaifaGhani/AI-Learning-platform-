@@ -36,9 +36,16 @@ export default function Live() {
     router.push(`/dashboard/live/${c.id}`);
   };
 
-  const nowMinutes = useMemo(() => {
-    const d = new Date();
-    return d.getHours() * 60 + d.getMinutes();
+  // Read the clock after mount so server and client render the same HTML.
+  const [nowMinutes, setNowMinutes] = useState(-1);
+  React.useEffect(() => {
+    const tick = () => {
+      const d = new Date();
+      setNowMinutes(d.getHours() * 60 + d.getMinutes());
+    };
+    tick();
+    const t = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(t);
   }, []);
 
   const mine = useMemo(() => {

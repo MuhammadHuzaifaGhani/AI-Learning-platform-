@@ -55,3 +55,6 @@ Thumbs.db
 
 # --- FastEmbed (downloads model weights locally) -----------------------------
 .fastembed_cache/
+agent-venv/
+agent.log
+backend.log
